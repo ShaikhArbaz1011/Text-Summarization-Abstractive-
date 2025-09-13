@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Text Summarizer</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #121a34;
+      --ink: #e9ecf1;
+      --muted: #9aa4b2;
+      --accent: #6aa0ff;
+      --accent-2: #8ef1d6;
+      --ring: rgba(106,160,255,0.45);
+      --danger: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1200px 600px at 80% -10%, rgba(106,160,255,0.15), transparent 60%),
+                  radial-gradient(800px 500px at -10% 20%, rgba(142,241,214,0.12), transparent 60%), var(--bg);
+      color: var(--ink);
+    }
+    header { max-width: 980px; margin: 32px auto 20px; padding: 0 16px; }
+    .title { font-size: clamp(24px, 4vw, 34px); font-weight: 800; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); margin-top: 6px; }
+
+    .container { max-width: 980px; margin: 0 auto 48px; padding: 0 16px; }
+    .card { background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.0));
+            border: 1px solid rgba(255,255,255,0.06); border-radius: 18px; padding: 18px; box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+            backdrop-filter: blur(6px);
+    }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom:18px;}
+    @media (min-width: 900px) { .grid { grid-template-columns: 1.25fr 0.75fr; gap: 20px; } }
+
+    label { display: block; font-weight: 600; margin-bottom: 8px; }
+    .muted { color: var(--muted); font-size: 14px; }
+
+    textarea {
+      width: 100%; min-height: 220px; resize: vertical; padding: 14px 14px 42px; border-radius: 14px;
+      background: var(--card); color: var(--ink); border: 1px solid rgba(255,255,255,0.08);
+      outline: none; transition: box-shadow .2s, border-color .2s;
+    }
+    textarea:focus { box-shadow: 0 0 0 4px var(--ring); border-color: var(--accent); }
+
+    .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .spacer { flex: 1; }
+
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    .button {
+      background: linear-gradient(92deg, var(--accent), #4e86ff 45%, #7caeff 95%);
+      color: white; border: none; padding: 12px 16px; font-weight: 700; border-radius: 12px; cursor: pointer;
+      box-shadow: 0 10px 22px rgba(106,160,255,0.25), inset 0 0 0 1px rgba(255,255,255,0.2);
+      transition: transform .08s ease, filter .2s ease;
+    }
+    .button:hover { filter: brightness(1.05); }
+    .button:active { transform: translateY(1px); }
+    .button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); font-size: 12px; }
+
+    .stat { font-variant-numeric: tabular-nums; }
+
+    .summary-card { padding: 16px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.08); background: #0e1630; }
+
+    .error { color: var(--danger); font-weight: 600; }
+    footer { max-width: 980px; margin: 20px auto 54px; padding: 0 16px; color: var(--muted); font-size: 13px; }
+    code.k { background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">📝 Text Summarizer</div>
+    <div class="subtitle">Paste your text and choose a summary length. We'll handle the rest.</div>
+  </header>
+
+  <div class="container">
+    <form class="card" method="POST" action="/summarize">
+      <div class="grid">
+        <!-- Left: Input -->
+        <div>
+          <label for="text">Input Text</label>
+          <div class="muted" style="margin-bottom:8px">Tip: Aim for at least a few paragraphs for best results.</div>
+          <div style="position: relative;">
+            <textarea id="text" name="text" placeholder="Paste or type the text you want to summarize..." required>{{ request.form.text if request and request.form.get('text') else '' }}</textarea>
+            
+          </div>
+        </div>
+          <div class="row" style="position:absolute; right:10px; bottom:5px; left:10px; justify-content:space-between;">
+              <span class="pill">Words: <span id="wordCount" class="stat">0</span></span>
+              <span class="pill">Chars: <span id="charCount" class="stat">0</span></span>
+            </div>
+        
+
+        <!-- Right: Controls -->
+        <div>
+          <label for="length">Target Summary Length (words)</label>
+          <input id="length" name="max_words" type="range" min="100" max="500" step="10" value="{{ request.form.max_words if request and request.form.get('max_words') else 150 }}" />
+          <div class="row" style="margin-top:6px">
+            <div class="pill">Selected: <span id="lenValue" class="stat">150</span> words</div>
+            <div class="spacer"></div>
+            <div class="pill">Range: 100 – 500</div>
+          </div>
+
+          <div style="height:12px"></div>
+          <label for="algorithm">Mode</label>
+          <select id="algorithm" name="mode" style="width:100%; padding:10px 12px; border-radius:10px; background: var(--card); color:var(--ink); border:1px solid rgba(255,255,255,0.08);">
+            <option value="pegasus" selected>Abstractive</option>
+          </select>
+
+          <div style="height:16px"></div>
+          <button id="submitBtn" class="button" type="submit">Summarize</button>
+          <div class="muted" style="margin-top:10px">By submitting, you agree the text may be processed by the summarization model.</div>
+        </div>
+      </div>
+
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() if csrf_token is defined else '' }}" />
+
+      {% if error %}
+        <div style="height:16px"></div>
+        <div class="error">{{ error }}</div>
+      {% endif %}
+    </form>
+
+    {% if summary %}
+      <div style="height:18px"></div>
+      <section class="card">
+        <h3 style="margin:6px 0 10px">Summary</h3>
+        <div class="summary-card">{{ summary }}</div>
+        <div class="row" style="margin-top:10px">
+          <span class="pill">Generated Words: <span class="stat">{{ summary.split()|length if summary else 0 }}</span></span>
+          {% if runtime_ms %}
+            <span class="pill">Latency: <span class="stat">{{ runtime_ms }} ms</span></span>
+          {% endif %}
+          {% if model_name %}
+            <span class="pill">Model: <span class="stat">{{ model_name }}</span></span>
+          {% endif %}
+        </div>
+      </section>
+    {% endif %}
+  </div>
+
+  <footer>
+    <div>Pro tip: use <code class="k">Ctrl</code> + <code class="k">Enter</code> to submit.</div>
+  </footer>
+
+  <script>
+    const textEl = document.getElementById('text');
+    const wordCountEl = document.getElementById('wordCount');
+    const charCountEl = document.getElementById('charCount');
+    const lengthEl = document.getElementById('length');
+    const lenValueEl = document.getElementById('lenValue');
+    const submitBtn = document.getElementById('submitBtn');
+
+    function countWords(s) {
+      // Split on whitespace and punctuation; filter empties
+      return (s.trim().match(/[\p{L}\p{N}'-]+/gu) || []).length;
+    }
+
+    function updateCounts() {
+      const val = textEl.value;
+      charCountEl.textContent = val.length.toString();
+      wordCountEl.textContent = countWords(val).toString();
+      submitBtn.disabled = countWords(val) === 0;
+    }
+
+    function updateLen() {
+      lenValueEl.textContent = lengthEl.value;
+    }
+
+    lengthEl.addEventListener('input', updateLen);
+    textEl.addEventListener('input', updateCounts);
+
+    // init
+    updateCounts();
+    updateLen();
+
+    // Submit on Ctrl+Enter
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        if (!submitBtn.disabled) submitBtn.click();
+      }
+    });
+  </script>
+</body>
+</html>
